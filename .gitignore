@@ -1,0 +1,27 @@
+# Binaries
+*.exe
+*.out
+*.app
+main
+
+# Go build artifacts
+/bin/
+/dist/
+/vendor/
+
+# Environment variables
+.env
+
+# Logs
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE files
+.vscode/
+.idea/
+
+# Go modules cache (optional safety)
+go.sum
