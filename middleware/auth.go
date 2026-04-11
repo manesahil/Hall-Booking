@@ -39,6 +39,7 @@ func AuthMiddleware() gin.HandlerFunc {
 		userID := uint(claims["user_id"].(float64))
 
 		c.Set("user_id", userID)
+		c.Set("role", claims["role"])
 
 		c.Next()
 	}

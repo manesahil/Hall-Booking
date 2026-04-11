@@ -15,4 +15,10 @@ func AuthRoutes(r *gin.Engine) {
 		auth.POST("/verify-otp", handlers.VerifyOTP)
 
 	}
+
+	admin := r.Group("/api/admin")
+	{
+		admin.POST("/login", handlers.LoginAdmin)
+		admin.GET("/verify-otp", handlers.VerifyAdminOTP)
+	}
 }

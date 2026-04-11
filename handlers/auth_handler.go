@@ -125,7 +125,92 @@ func VerifyOTP(c *gin.Context) {
 	config.DB.Where("email = ?", req.Email).First(&user)
 
 	// generate token
-	token, _ := utils.GenerateToken(user.ID, user.Email)
+	token, _ := utils.GenerateToken(user.ID, user.Email, "USER")
+
+	c.JSON(200, gin.H{
+		"token": token,
+	})
+}
+
+func LoginAdmin(c *gin.Context) {
+
+	var req dto.AdminLoginRequest
+
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(400, gin.H{"error": err.Error()})
+		return
+	}
+
+	var admin models.Admin
+
+	if err := config.DB.Where("email = ?", req.Email).First(&admin).Error; err != nil {
+		c.JSON(401, gin.H{"error": "Invalid email"})
+		return
+	}
+
+	if bcrypt.CompareHashAndPassword([]byte(admin.Password), []byte(req.Password)) != nil {
+		c.JSON(401, gin.H{"error": "Invalid password"})
+		return
+	}
+
+	otp, err := utils.CreateOTP(admin.Email)
+	if err != nil {
+		c.JSON(500, gin.H{"error": "failed to create otp"})
+		return
+	}
+
+	utils.SendOTPEmail(admin.Email, otp.Code)
+
+	c.JSON(200, gin.H{
+		"message": "OTP sent to email",
+	})
+}
+
+func VerifyAdminOTP(c *gin.Context) {
+
+	var req dto.VerifyAdminOTPRequest
+
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(400, gin.H{"error": err.Error()})
+		return
+	}
+
+	var otp models.OTP
+
+	err := config.DB.
+		Where("email = ? AND code = ? AND used = false", req.Email, req.OTP).
+		Order("created_at desc").
+		First(&otp).Error
+
+	if err != nil {
+		c.JSON(400, gin.H{"error": "Invalid OTP"})
+		return
+	}
+
+	// check expiry
+	if time.Now().After(otp.ExpiresAt) {
+		c.JSON(400, gin.H{"error": "OTP expired"})
+		return
+	}
+
+	// mark OTP as used
+	otp.Used = true
+	config.DB.Save(&otp)
+
+	// get admin
+	var admin models.Admin
+
+	if err := config.DB.Where("email = ?", req.Email).First(&admin).Error; err != nil {
+		c.JSON(404, gin.H{"error": "admin not found"})
+		return
+	}
+
+	// generate token
+	token, err := utils.GenerateToken(admin.ID, admin.Email, admin.Role)
+	if err != nil {
+		c.JSON(500, gin.H{"error": "failed to generate token"})
+		return
+	}
 
 	c.JSON(200, gin.H{
 		"token": token,

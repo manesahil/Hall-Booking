@@ -10,6 +10,7 @@ import (
 	"hall-booking/config"
 	"hall-booking/dto"
 	"hall-booking/models"
+	"hall-booking/utils"
 )
 
 // CreateBooking function to create a new booking
@@ -300,9 +301,22 @@ func CancelBooking(c *gin.Context) {
 // get all bookings for admin
 func GetAllBookings(c *gin.Context) {
 
+	admin, ok := utils.ValidateAdmin(c)
+	if !ok {
+		return
+	}
+
+	if admin.Role != models.RoleAdmin && admin.Role != models.RoleSuperAdmin {
+		c.JSON(http.StatusForbidden, gin.H{"error": "only admin can view bookings"})
+		return
+	}
+
 	var bookings []models.Booking
 
-	config.DB.Find(&bookings)
+	if err := config.DB.Find(&bookings).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
 
 	c.JSON(http.StatusOK, bookings)
 }
@@ -310,17 +324,25 @@ func GetAllBookings(c *gin.Context) {
 // UpdateBookingStatus function for admin to approve/reject booking
 func UpdateBookingStatus(c *gin.Context) {
 
+	admin, ok := utils.ValidateAdmin(c)
+	if !ok {
+		return
+	}
+
+	if admin.Role != models.RoleAdmin && admin.Role != models.RoleSuperAdmin {
+		c.JSON(http.StatusForbidden, gin.H{"error": "only admin can update booking status"})
+		return
+	}
+
 	id := c.Param("id")
 
 	var booking models.Booking
 
-	// find booking
 	if err := config.DB.First(&booking, id).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Booking not found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "booking not found"})
 		return
 	}
 
-	// request body
 	var req struct {
 		Status string `json:"status"`
 	}
@@ -330,28 +352,26 @@ func UpdateBookingStatus(c *gin.Context) {
 		return
 	}
 
-	// validate status
 	if req.Status != string(models.Approved) &&
 		req.Status != string(models.Rejected) &&
 		req.Status != string(models.Pending) {
 
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid status"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid status"})
 		return
 	}
 
-	// update status
 	booking.Status = models.BookingStatus(req.Status)
 
-	// admin info (TEMP for now)
-	adminID := uint(1) // later from JWT middleware
-
+	adminID := admin.ID
 	booking.ApprovedBy = &adminID
 
 	now := time.Now()
 	booking.ProcessedAt = &now
 
-	// save
-	config.DB.Save(&booking)
+	if err := config.DB.Save(&booking).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		return
+	}
 
 	c.JSON(http.StatusOK, booking)
 }
